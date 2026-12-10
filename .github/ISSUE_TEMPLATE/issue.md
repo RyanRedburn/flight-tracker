@@ -17,4 +17,4 @@ labels: ''
 ## Dependencies
 <!-- Link issues this is blocked by or builds on. Write None if there are none. -->
 
-<!-- Open questions and answers go in comments, not edits to this body. Comments that settle something start with **Decision:**. Edit the body only to tick Requirements boxes or if the issue fundamentally changes. Close with a comment saying what shipped, linking the PR and any follow-ups. -->
+<!-- The issue body is always the current spec. Whenever a decision adds, changes or removes a requirement or test case, edit the body to match. Comments hold open questions, answers, and a short comment starting with Decision: that gives the reasoning. A closing comment says what shipped, links the PR, and notes follow-up issues. -->
