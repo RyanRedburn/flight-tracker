@@ -105,52 +105,14 @@ func addRouteReliability(server *mcpsdk.Server, s store.Store, logger *slog.Logg
 }
 
 func routeReliability(ctx context.Context, s store.Store, logger *slog.Logger, in routeReliabilityInput) (*mcpsdk.CallToolResult, Result[routeReliabilityData], error) {
-	carrier := normalizeCarrier(in.Carrier)
-	if len(carrier) != 2 {
-		return failureResult[routeReliabilityData](&Failure{
-			Code:    CodeInvalidInput,
-			Message: msgCarrierCode,
-		})
+	carrier, day, window, fail := validateRouteReliabilityInput(in)
+	if fail != nil {
+		return failureResult[routeReliabilityData](fail)
 	}
 
-	if len(in.DepTimes) < routeReliabilityMinDepTimes || len(in.DepTimes) > routeReliabilityMaxDepTimes {
-		return failureResult[routeReliabilityData](&Failure{
-			Code:    CodeInvalidInput,
-			Message: "dep_times must list from " + strconv.Itoa(routeReliabilityMinDepTimes) + " to " + strconv.Itoa(routeReliabilityMaxDepTimes) + " departure times.",
-		})
-	}
-
-	if in.DepTimeWindowMinutes != nil {
-		if err := domain.DepTimeWindowError(*in.DepTimeWindowMinutes); err != nil {
-			return failureResult[routeReliabilityData](invalidInput(err))
-		}
-	}
-
-	day, err := domain.ParseOutlookDay(in.Date, in.DayOfWeek)
-	if err != nil {
-		return failureResult[routeReliabilityData](invalidInput(err))
-	}
-
-	window := domain.ResolveDepTimeWindowMinutes(in.DepTimeWindowMinutes)
-	depTimes := make([]string, 0, len(in.DepTimes))
-	seenDep := make(map[string]struct{}, len(in.DepTimes))
-
-	for _, dep := range in.DepTimes {
-		dep = strings.TrimSpace(dep)
-		if err := (store.RouteOutlookFilter{DayOfWeek: day, DepTime: dep, DepTimeWindowMinutes: window}).Validate(); err != nil {
-			return failureResult[routeReliabilityData](depTimeFailure(err))
-		}
-
-		dep = domain.FormatHHMM(dep)
-		if _, ok := seenDep[dep]; ok {
-			return failureResult[routeReliabilityData](&Failure{
-				Code:    CodeInvalidInput,
-				Message: "Each dep_times entry must be a different time.",
-			})
-		}
-
-		seenDep[dep] = struct{}{}
-		depTimes = append(depTimes, dep)
+	depTimes, fail := parseRouteReliabilityDepTimes(in.DepTimes, day, window)
+	if fail != nil {
+		return failureResult[routeReliabilityData](fail)
 	}
 
 	origin, dest, fromFlightNumber, fail := resolveRouteFromFlightNumber(ctx, s, logger, toolRouteReliability, carrier, in.FlightNumber, depTimes, in.Origin, in.Dest, window)
@@ -158,34 +120,9 @@ func routeReliability(ctx context.Context, s store.Store, logger *slog.Logger, i
 		return failureResult[routeReliabilityData](fail)
 	}
 
-	departures := make([]routeDepartureOutlook, 0, len(depTimes))
-
-	for _, dep := range depTimes {
-		filter := store.RouteOutlookFilter{
-			Origin:               origin,
-			Dest:                 dest,
-			Carrier:              carrier,
-			DayOfWeek:            day,
-			DepTime:              dep,
-			DepTimeWindowMinutes: window,
-			DepTimeWindowSet:     in.DepTimeWindowMinutes != nil,
-		}
-
-		outlook, err := s.RouteOutlook(ctx, filter)
-		if err != nil {
-			if errors.Is(err, store.ErrNotFound) {
-				return failureResult[routeReliabilityData](explainMissingRoute(ctx, s, logger, toolRouteReliability, carrier, origin, dest, fromFlightNumber))
-			}
-
-			logger.Error(toolRouteReliability, "stage", "outlook", "error", err)
-
-			return failureResult[routeReliabilityData](&Failure{
-				Code:    CodeUnavailable,
-				Message: "Route outlook is unavailable. Try again.",
-			})
-		}
-
-		departures = append(departures, newRouteDepartureOutlook(*outlook, filter.DepTime, window))
+	departures, fail := loadRouteReliabilityDepartures(ctx, s, logger, origin, dest, carrier, day, depTimes, window, in.DepTimeWindowMinutes != nil, fromFlightNumber)
+	if fail != nil {
+		return failureResult[routeReliabilityData](fail)
 	}
 
 	statsFilter := store.RouteStatsFilter{
@@ -216,6 +153,104 @@ func routeReliability(ctx context.Context, s store.Store, logger *slog.Logger, i
 		Stats:      *stats,
 		Departures: departures,
 	})
+}
+
+func validateRouteReliabilityInput(in routeReliabilityInput) (carrier string, day, window int, fail *Failure) {
+	carrier = normalizeCarrier(in.Carrier)
+	if len(carrier) != 2 {
+		return "", 0, 0, &Failure{
+			Code:    CodeInvalidInput,
+			Message: msgCarrierCode,
+		}
+	}
+
+	if len(in.DepTimes) < routeReliabilityMinDepTimes || len(in.DepTimes) > routeReliabilityMaxDepTimes {
+		return "", 0, 0, &Failure{
+			Code:    CodeInvalidInput,
+			Message: "dep_times must list from " + strconv.Itoa(routeReliabilityMinDepTimes) + " to " + strconv.Itoa(routeReliabilityMaxDepTimes) + " departure times.",
+		}
+	}
+
+	if in.DepTimeWindowMinutes != nil {
+		if err := domain.DepTimeWindowError(*in.DepTimeWindowMinutes); err != nil {
+			return "", 0, 0, invalidInput(err)
+		}
+	}
+
+	day, err := domain.ParseOutlookDay(in.Date, in.DayOfWeek)
+	if err != nil {
+		return "", 0, 0, invalidInput(err)
+	}
+
+	return carrier, day, domain.ResolveDepTimeWindowMinutes(in.DepTimeWindowMinutes), nil
+}
+
+func parseRouteReliabilityDepTimes(raw []string, day, window int) ([]string, *Failure) {
+	depTimes := make([]string, 0, len(raw))
+	seenDep := make(map[string]struct{}, len(raw))
+
+	for _, dep := range raw {
+		dep = strings.TrimSpace(dep)
+		if err := (store.RouteOutlookFilter{DayOfWeek: day, DepTime: dep, DepTimeWindowMinutes: window}).Validate(); err != nil {
+			return nil, depTimeFailure(err)
+		}
+
+		dep = domain.FormatHHMM(dep)
+		if _, ok := seenDep[dep]; ok {
+			return nil, &Failure{
+				Code:    CodeInvalidInput,
+				Message: "Each dep_times entry must be a different time.",
+			}
+		}
+
+		seenDep[dep] = struct{}{}
+		depTimes = append(depTimes, dep)
+	}
+
+	return depTimes, nil
+}
+
+func loadRouteReliabilityDepartures(
+	ctx context.Context,
+	s store.Store,
+	logger *slog.Logger,
+	origin, dest, carrier string,
+	day int,
+	depTimes []string,
+	window int,
+	windowSet, fromFlightNumber bool,
+) ([]routeDepartureOutlook, *Failure) {
+	departures := make([]routeDepartureOutlook, 0, len(depTimes))
+
+	for _, dep := range depTimes {
+		filter := store.RouteOutlookFilter{
+			Origin:               origin,
+			Dest:                 dest,
+			Carrier:              carrier,
+			DayOfWeek:            day,
+			DepTime:              dep,
+			DepTimeWindowMinutes: window,
+			DepTimeWindowSet:     windowSet,
+		}
+
+		outlook, err := s.RouteOutlook(ctx, filter)
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return nil, explainMissingRoute(ctx, s, logger, toolRouteReliability, carrier, origin, dest, fromFlightNumber)
+			}
+
+			logger.Error(toolRouteReliability, "stage", "outlook", "error", err)
+
+			return nil, &Failure{
+				Code:    CodeUnavailable,
+				Message: "Route outlook is unavailable. Try again.",
+			}
+		}
+
+		departures = append(departures, newRouteDepartureOutlook(*outlook, filter.DepTime, window))
+	}
+
+	return departures, nil
 }
 
 func newRouteDepartureOutlook(out model.RouteOutlook, depTime string, window int) routeDepartureOutlook {
