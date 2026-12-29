@@ -14,9 +14,5 @@ func ParseCSV(r io.Reader, dataset model.ReferenceDataset) (columns []string, ro
 		return nil, nil, err
 	}
 
-	return csvparse.Parse(r, cols, identityHeader)
-}
-
-func identityHeader(raw string) string {
-	return strings.TrimSpace(raw)
+	return csvparse.Parse(r, cols, strings.TrimSpace)
 }

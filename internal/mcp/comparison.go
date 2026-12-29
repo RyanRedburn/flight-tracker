@@ -118,7 +118,7 @@ func comparisonSummary(noun, route string, items []scoredItem, detail bool) (str
 	}
 
 	if detail {
-		return appendNote(summary, noneSentence(none)), comparisonConfidence(ranked)
+		return appendNote(summary, confidenceSentence(none, phraseUnknownConfidence, "no reliable on-time rate")), comparisonConfidence(ranked)
 	}
 
 	return appendNote(summary, gapSentence(none)), comparisonConfidence(ranked)
@@ -409,10 +409,6 @@ func onTimeDetail(rates, flights, confidence string, detail bool) string {
 	}
 
 	return rates + " on time, " + confidence + ", " + flights
-}
-
-func noneSentence(items []scoredItem) string {
-	return confidenceSentence(items, phraseUnknownConfidence, "no reliable on-time rate")
 }
 
 func confidenceSentence(items []scoredItem, confidence, tail string) string {

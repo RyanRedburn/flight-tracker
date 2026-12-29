@@ -38,10 +38,6 @@ func ParseJobsList(r *http.Request) (JobsList, error) {
 	return parsed, nil
 }
 
-type jobIDParam struct {
+type JobIDParam struct {
 	ID string `validate:"required"`
-}
-
-func ParseJobID(id string) error {
-	return Validate(jobIDParam{ID: id})
 }
