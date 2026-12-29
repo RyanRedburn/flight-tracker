@@ -1,7 +1,7 @@
 profile: coverage.out
 
 threshold:
-  total: 72
+  total: 75
 
 exclude:
   paths:

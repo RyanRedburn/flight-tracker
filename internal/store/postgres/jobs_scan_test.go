@@ -43,6 +43,52 @@ func (f fakeScanner) Scan(dest ...any) error {
 	return nil
 }
 
+func TestScanJob(t *testing.T) {
+	created := time.Date(2026, 4, 1, 12, 0, 0, 0, time.FixedZone("offset", 2*3600))
+	started := created.Add(time.Minute)
+	ended := created.Add(2 * time.Minute)
+
+	job, err := scanJob(fakeScanner{values: []any{
+		"job-scan-1",
+		model.JobTypeImportFlightPerformance,
+		string(model.JobStatusFailed),
+		[]byte(`{"rows_imported":0}`),
+		sql.NullString{String: "download failed", Valid: true},
+		created,
+		created,
+		sql.NullTime{Time: started, Valid: true},
+		sql.NullTime{Time: ended, Valid: true},
+	}})
+	if err != nil {
+		t.Fatalf("scanJob() error = %v", err)
+	}
+
+	if job.ID != "job-scan-1" || job.Status != model.JobStatusFailed || job.Error != "download failed" {
+		t.Fatalf("job = %+v", job)
+	}
+
+	if string(job.Result) != `{"rows_imported":0}` {
+		t.Errorf("result = %s", job.Result)
+	}
+
+	if !job.CreatedAt.Equal(created.UTC()) {
+		t.Errorf("created_at = %v, want %v", job.CreatedAt, created.UTC())
+	}
+
+	if job.StartedAt == nil || !job.StartedAt.Equal(started.UTC()) {
+		t.Errorf("started_at = %v, want %v", job.StartedAt, started.UTC())
+	}
+
+	if job.EndedAt == nil || !job.EndedAt.Equal(ended.UTC()) {
+		t.Errorf("ended_at = %v, want %v", job.EndedAt, ended.UTC())
+	}
+
+	_, err = scanJob(fakeScanner{values: []any{"too-few"}})
+	if err == nil {
+		t.Fatal("scanJob() error = nil, want scan error")
+	}
+}
+
 func TestScanListedJob(t *testing.T) {
 	now := time.Date(2024, 6, 1, 15, 0, 0, 0, time.UTC)
 	started := now.Add(time.Minute)

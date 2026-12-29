@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -68,6 +69,106 @@ func TestKeysCreateReturnsPlaintextOnce(t *testing.T) {
 
 	if stored.Prefix != resp.Prefix {
 		t.Errorf("prefix = %q, stored %q", resp.Prefix, stored.Prefix)
+	}
+}
+
+func TestKeysCreateInvalidJSON(t *testing.T) {
+	h := NewKeysHandler(&storetest.Stub{})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/internal/keys", bytes.NewBufferString("{"))
+	rec := httptest.NewRecorder()
+	h.Create(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+
+	var resp respond.ErrorResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if resp.Error != errInvalidJSONBody {
+		t.Fatalf("error = %q, want %q", resp.Error, errInvalidJSONBody)
+	}
+}
+
+func TestKeysCreateRetriesConflictThenSucceeds(t *testing.T) {
+	attempts := 0
+	h := NewKeysHandler(&storetest.Stub{
+		CreateAPIKeyFn: func(context.Context, *model.APIKey) error {
+			attempts++
+			if attempts == 1 {
+				return store.ErrConflict
+			}
+
+			return nil
+		},
+	})
+
+	body, err := json.Marshal(model.CreateAPIKeyRequest{Role: string(model.APIKeyRoleConsumer), Name: "retry"})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/internal/keys", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	h.Create(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body=%s", rec.Code, rec.Body.String())
+	}
+
+	if attempts != 2 {
+		t.Fatalf("attempts = %d, want 2", attempts)
+	}
+}
+
+func TestKeysCreateConflictExhausted(t *testing.T) {
+	attempts := 0
+	h := NewKeysHandler(&storetest.Stub{
+		CreateAPIKeyFn: func(context.Context, *model.APIKey) error {
+			attempts++
+			return store.ErrConflict
+		},
+	})
+
+	body, err := json.Marshal(model.CreateAPIKeyRequest{Role: string(model.APIKeyRoleAdmin), Name: "ops"})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/internal/keys", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	h.Create(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+
+	if attempts != maxAPIKeyCreateAttempts {
+		t.Fatalf("attempts = %d, want %d", attempts, maxAPIKeyCreateAttempts)
+	}
+}
+
+func TestKeysCreateStoreError(t *testing.T) {
+	h := NewKeysHandler(&storetest.Stub{
+		CreateAPIKeyFn: func(context.Context, *model.APIKey) error {
+			return errors.New("db down")
+		},
+	})
+
+	body, err := json.Marshal(model.CreateAPIKeyRequest{Role: string(model.APIKeyRoleConsumer), Name: "store-error"})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/internal/keys", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	h.Create(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
 	}
 }
 
@@ -206,6 +307,81 @@ func TestKeysRevoke(t *testing.T) {
 
 	if resp.RevokedAt == nil {
 		t.Fatal("expected revoked_at")
+	}
+}
+
+func TestKeysListStoreError(t *testing.T) {
+	h := NewKeysHandler(&storetest.Stub{
+		ListAPIKeysFn: func(context.Context) ([]*model.APIKey, error) {
+			return nil, errors.New("db down")
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/internal/keys", nil)
+	rec := httptest.NewRecorder()
+	h.List(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+}
+
+func TestKeysRevokeRequiresID(t *testing.T) {
+	h := NewKeysHandler(&storetest.Stub{})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/internal/keys/%20/revoke", nil)
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", " ")
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+
+	rec := httptest.NewRecorder()
+	h.Revoke(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+}
+
+func TestKeysRevokeGetNotFound(t *testing.T) {
+	h := NewKeysHandler(&storetest.Stub{
+		RevokeAPIKeyFn: func(context.Context, string, time.Time) error {
+			return nil
+		},
+		GetAPIKeyFn: func(context.Context, string) (*model.APIKey, error) {
+			return nil, store.ErrNotFound
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/internal/keys/"+testAPIKeyID+"/revoke", nil)
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", testAPIKeyID)
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+
+	rec := httptest.NewRecorder()
+	h.Revoke(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestKeysRevokeStoreError(t *testing.T) {
+	h := NewKeysHandler(&storetest.Stub{
+		RevokeAPIKeyFn: func(context.Context, string, time.Time) error {
+			return errors.New("db down")
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/internal/keys/"+testAPIKeyID+"/revoke", nil)
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", testAPIKeyID)
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+
+	rec := httptest.NewRecorder()
+	h.Revoke(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
 	}
 }
 

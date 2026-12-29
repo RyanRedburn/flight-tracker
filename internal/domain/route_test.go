@@ -8,6 +8,48 @@ import (
 	"github.com/RyanRedburn/flight-tracker/internal/model"
 )
 
+func TestFormatHHMM(t *testing.T) {
+	tests := []struct {
+		raw  string
+		want string
+	}{
+		{raw: "700", want: "0700"},
+		{raw: "0700", want: "0700"},
+		{raw: "0", want: "0000"},
+		{raw: "noon", want: "noon"},
+	}
+
+	for _, tt := range tests {
+		if got := FormatHHMM(tt.raw); got != tt.want {
+			t.Errorf("FormatHHMM(%q) = %q, want %q", tt.raw, got, tt.want)
+		}
+	}
+}
+
+func TestISOWeekday(t *testing.T) {
+	monday := time.Date(2026, 10, 5, 0, 0, 0, 0, time.UTC)
+	sunday := time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC)
+
+	if got := ISOWeekday(monday); got != 1 {
+		t.Errorf("ISOWeekday(Monday) = %d, want 1", got)
+	}
+
+	if got := ISOWeekday(sunday); got != 7 {
+		t.Errorf("ISOWeekday(Sunday) = %d, want 7", got)
+	}
+}
+
+func TestResolveDepTimeWindowMinutes(t *testing.T) {
+	if got := ResolveDepTimeWindowMinutes(nil); got != DefaultDepTimeWindowMinutes {
+		t.Errorf("ResolveDepTimeWindowMinutes(nil) = %d, want %d", got, DefaultDepTimeWindowMinutes)
+	}
+
+	window := 45
+	if got := ResolveDepTimeWindowMinutes(&window); got != 45 {
+		t.Errorf("ResolveDepTimeWindowMinutes(45) = %d, want 45", got)
+	}
+}
+
 func TestMinutesToHHMM(t *testing.T) {
 	tests := []struct {
 		minutes int
@@ -371,9 +413,33 @@ func TestApplyOutlookLookback(t *testing.T) {
 	})
 }
 
+func TestApplyOutlookLookbackQueryError(t *testing.T) {
+	out := &model.RouteOutlook{}
+	want := errors.New("slot query failed")
+
+	err := ApplyOutlookLookback(out, false, func(int) error {
+		return want
+	})
+	if !errors.Is(err, want) {
+		t.Fatalf("ApplyOutlookLookback() error = %v, want %v", err, want)
+	}
+}
+
 func TestDepTimeWindowAndStatsSpan(t *testing.T) {
 	if err := DepTimeWindowError(0); err == nil {
 		t.Fatal("expected window error")
+	}
+
+	if err := DepTimeWindowError(MaxDepTimeWindowMinutes + 1); err == nil {
+		t.Fatal("expected window error above the maximum")
+	}
+
+	if err := DepTimeWindowError(1); err != nil {
+		t.Fatalf("DepTimeWindowError(1) = %v", err)
+	}
+
+	if err := DepTimeWindowError(MaxDepTimeWindowMinutes); err != nil {
+		t.Fatalf("DepTimeWindowError(max) = %v", err)
 	}
 
 	start := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)

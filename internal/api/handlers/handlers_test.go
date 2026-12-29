@@ -88,6 +88,72 @@ func TestHealthDatabaseVersion(t *testing.T) {
 	}
 }
 
+func TestJobsGetRequiresID(t *testing.T) {
+	h := NewJobsHandler(&storetest.Stub{})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/internal/jobs/", nil)
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", "")
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+
+	rec := httptest.NewRecorder()
+	h.Get(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+}
+
+func TestJobsGetStoreError(t *testing.T) {
+	h := NewJobsHandler(&storetest.Stub{
+		GetJobFn: func(context.Context, string) (*model.Job, error) {
+			return nil, errors.New("db down")
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/internal/jobs/job-1", nil)
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", "job-1")
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+
+	rec := httptest.NewRecorder()
+	h.Get(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+}
+
+func TestJobsGetDetailLoadError(t *testing.T) {
+	now := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
+	h := NewJobsHandler(&storetest.Stub{
+		GetJobFn: func(_ context.Context, id string) (*model.Job, error) {
+			return &model.Job{
+				ID:        id,
+				Type:      model.JobTypeImportFlightPerformance,
+				Status:    model.JobStatusPending,
+				CreatedAt: now,
+				UpdatedAt: now,
+			}, nil
+		},
+		GetFlightPerformanceIngestJobFn: func(context.Context, string) (*model.FlightPerformanceIngestJob, error) {
+			return nil, errors.New("detail missing")
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/internal/jobs/job-bts-1", nil)
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", "job-bts-1")
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+
+	rec := httptest.NewRecorder()
+	h.Get(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+}
+
 func TestJobsGetNotFound(t *testing.T) {
 	h := NewJobsHandler(&storetest.Stub{
 		GetJobFn: func(context.Context, string) (*model.Job, error) {
@@ -373,6 +439,73 @@ func TestJobsListOpenJobsOnly(t *testing.T) {
 
 	if len(jobs) != 1 || jobs[0].Status != model.JobStatusRunning {
 		t.Fatalf("jobs = %+v, want one running job", jobs)
+	}
+}
+
+func TestJobsListNilReturnsEmptyArray(t *testing.T) {
+	h := NewJobsHandler(&storetest.Stub{
+		ListJobsFn: func(context.Context, store.JobListFilter) ([]*model.Job, error) {
+			return nil, nil
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/internal/jobs", nil)
+	rec := httptest.NewRecorder()
+	h.List(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+
+	var jobs []JobResponse
+	if err := json.NewDecoder(rec.Body).Decode(&jobs); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if jobs == nil || len(jobs) != 0 {
+		t.Fatalf("jobs = %#v, want empty array", jobs)
+	}
+}
+
+func TestJobsListStoreError(t *testing.T) {
+	h := NewJobsHandler(&storetest.Stub{
+		ListJobsFn: func(context.Context, store.JobListFilter) ([]*model.Job, error) {
+			return nil, errors.New("db down")
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/internal/jobs", nil)
+	rec := httptest.NewRecorder()
+	h.List(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+}
+
+func TestJobsListDetailLoadError(t *testing.T) {
+	now := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
+	h := NewJobsHandler(&storetest.Stub{
+		ListJobsFn: func(context.Context, store.JobListFilter) ([]*model.Job, error) {
+			return []*model.Job{{
+				ID:        testJobID,
+				Type:      model.JobTypeImportWeatherObservations,
+				Status:    model.JobStatusPending,
+				CreatedAt: now,
+				UpdatedAt: now,
+			}}, nil
+		},
+		GetWeatherIngestJobFn: func(context.Context, string) (*model.WeatherIngestJob, error) {
+			return nil, errors.New("detail missing")
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/internal/jobs", nil)
+	rec := httptest.NewRecorder()
+	h.List(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
 	}
 }
 

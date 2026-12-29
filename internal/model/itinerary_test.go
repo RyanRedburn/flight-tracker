@@ -14,6 +14,13 @@ const (
 	sampleArr    = "0905"
 )
 
+func TestItineraryOutlookRequestValidateNil(t *testing.T) {
+	var req *ItineraryOutlookRequest
+	if err := req.Validate(); err == nil || err.Error() != "invalid json body" {
+		t.Fatalf("Validate() error = %v, want invalid json body", err)
+	}
+}
+
 func TestItineraryOutlookRequestValidate(t *testing.T) {
 	window := 45
 	ok := ItineraryOutlookRequest{Legs: []ItineraryLeg{
@@ -69,6 +76,30 @@ func TestItineraryOutlookRequestValidate(t *testing.T) {
 				{Origin: sampleDest, Dest: sampleNext, Carrier: "UA", Date: sampleDate, DepTime: "1100", ArrTime: "1330", DepTimeWindowMinutes: intPtr(121)},
 			}},
 			wantErr: "dep_time_window_minutes must be <= 120",
+		},
+		{
+			name: "window too small",
+			req: ItineraryOutlookRequest{Legs: []ItineraryLeg{
+				ok.Legs[0],
+				{Origin: sampleDest, Dest: sampleNext, Carrier: "UA", Date: sampleDate, DepTime: "1100", ArrTime: "1330", DepTimeWindowMinutes: intPtr(0)},
+			}},
+			wantErr: "dep_time_window_minutes must be >= 1",
+		},
+		{
+			name: "short origin",
+			req: ItineraryOutlookRequest{Legs: []ItineraryLeg{
+				{Origin: "BO", Dest: sampleDest, Carrier: "UA", Date: sampleDate, DepTime: "0700", ArrTime: sampleArr},
+				ok.Legs[1],
+			}},
+			wantErr: "origin must be exactly 3 characters",
+		},
+		{
+			name: "missing origin",
+			req: ItineraryOutlookRequest{Legs: []ItineraryLeg{
+				{Dest: sampleDest, Carrier: "UA", Date: sampleDate, DepTime: "0700", ArrTime: sampleArr},
+				ok.Legs[1],
+			}},
+			wantErr: "origin is required",
 		},
 	}
 
