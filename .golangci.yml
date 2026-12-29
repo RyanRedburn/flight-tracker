@@ -7,6 +7,7 @@ run:
 linters:
   default: none
   enable:
+    - cyclop
     - decorder
     - errcheck
     - exhaustive
@@ -36,6 +37,9 @@ linters:
       - builtin$
       - examples$
   settings:
+    cyclop:
+      max-complexity: 15
+      package-average: 5
     exhaustive:
       default-signifies-exhaustive: true
 
