@@ -71,19 +71,19 @@ func classifyCategory(ceiling *int, vis, wind *float64, thunder, precip bool) st
 		return model.WeatherCategoryThunder
 	}
 
-	if (ceiling != nil && *ceiling < weatherLIFRCeilingFt) || (vis != nil && *vis < weatherLIFRVisSM) {
+	if ceilingBelow(ceiling, weatherLIFRCeilingFt) || visBelow(vis, weatherLIFRVisSM) {
 		return model.WeatherCategoryLIFR
 	}
 
-	if (ceiling != nil && *ceiling < weatherIFRCeilingFt) || (vis != nil && *vis < weatherIFRVisSM) {
+	if ceilingBelow(ceiling, weatherIFRCeilingFt) || visBelow(vis, weatherIFRVisSM) {
 		return model.WeatherCategoryIFR
 	}
 
-	if (ceiling != nil && *ceiling <= weatherMVFRCeilingFt) || (vis != nil && *vis <= weatherMVFRVisSM) {
+	if ceilingAtMost(ceiling, weatherMVFRCeilingFt) || visAtMost(vis, weatherMVFRVisSM) {
 		return model.WeatherCategoryMVFR
 	}
 
-	if wind != nil && *wind >= weatherWindyMinKt {
+	if windAtLeast(wind, weatherWindyMinKt) {
 		return model.WeatherCategoryWindy
 	}
 
@@ -96,6 +96,26 @@ func classifyCategory(ceiling *int, vis, wind *float64, thunder, precip bool) st
 	}
 
 	return model.WeatherCategoryVFRFair
+}
+
+func ceilingBelow(ceiling *int, ft int) bool {
+	return ceiling != nil && *ceiling < ft
+}
+
+func ceilingAtMost(ceiling *int, ft int) bool {
+	return ceiling != nil && *ceiling <= ft
+}
+
+func visBelow(vis *float64, sm float64) bool {
+	return vis != nil && *vis < sm
+}
+
+func visAtMost(vis *float64, sm float64) bool {
+	return vis != nil && *vis <= sm
+}
+
+func windAtLeast(wind *float64, kt float64) bool {
+	return wind != nil && *wind >= kt
 }
 
 func lowestCeiling(covers [3]string, levels [3]*float64) *int {

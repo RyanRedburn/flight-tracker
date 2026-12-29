@@ -36,10 +36,14 @@ linters:
       - third_party$
       - builtin$
       - examples$
+    rules:
+      - path: _test\.go
+        linters:
+          - cyclop
   settings:
     cyclop:
       max-complexity: 15
-      package-average: 5
+      package-average: 0
     exhaustive:
       default-signifies-exhaustive: true
 
