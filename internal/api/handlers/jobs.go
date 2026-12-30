@@ -58,7 +58,7 @@ type JobResponse struct {
 //	@Router			/api/internal/jobs/{id} [get]
 func (h *JobsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	if err := query.ParseJobID(id); err != nil {
+	if err := query.Validate(query.JobIDParam{ID: id}); err != nil {
 		respond.WriteJSON(w, http.StatusBadRequest, respond.ErrorResponse{Error: err.Error()})
 		return
 	}

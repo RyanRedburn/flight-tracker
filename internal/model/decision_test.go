@@ -2,6 +2,45 @@ package model
 
 import "testing"
 
+func TestConnectionGuidanceForType(t *testing.T) {
+	guidance := ConnectionGuidanceFromRecommended(45, 60, 90, 120)
+
+	tests := []struct {
+		name           string
+		connectionType string
+		want           *ConnectionMinutes
+	}{
+		{name: "domestic", connectionType: ConnectionDomesticToDomestic, want: guidance.DomesticToDomestic},
+		{name: "outbound international", connectionType: ConnectionDomesticToInternational, want: guidance.DomesticToInternational},
+		{name: "inbound international", connectionType: ConnectionInternationalToDomestic, want: guidance.InternationalToDomestic},
+		{name: "international", connectionType: ConnectionInternationalToInternational, want: guidance.InternationalToInternational},
+		{name: "unknown", connectionType: "overnight", want: nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := guidance.ForType(tt.connectionType); got != tt.want {
+				t.Fatalf("ForType(%q) = %v, want %v", tt.connectionType, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestComparisonRatePrefersCount(t *testing.T) {
+	onTime := 2
+	if got := ComparisonRate(0.33, &onTime, 3); got != 2.0/3.0 {
+		t.Fatalf("ComparisonRate() = %v, want 2/3 from the count", got)
+	}
+
+	if got := ComparisonRate(0.33, nil, 3); got != 0.33 {
+		t.Fatalf("ComparisonRate() = %v, want the rounded rate when the count is missing", got)
+	}
+
+	if got := ComparisonRate(0.33, &onTime, 0); got != 0.33 {
+		t.Fatalf("ComparisonRate() = %v, want the rounded rate when flights is 0", got)
+	}
+}
+
 func TestConnectionStatus(t *testing.T) {
 	minutes := NewConnectionMinutes(60)
 

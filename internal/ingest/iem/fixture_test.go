@@ -2,6 +2,7 @@ package iem
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/RyanRedburn/flight-tracker/internal/ingest/csvparse"
@@ -11,7 +12,7 @@ func TestParseFixtureCSV(t *testing.T) {
 	file := openFixtureCSV(t)
 	defer file.Close()
 
-	columns, rows, err := csvparse.Parse(file, ObservationColumns, csvHeaderToColumn)
+	columns, rows, err := csvparse.Parse(file, ObservationColumns, strings.TrimSpace)
 	if err != nil {
 		t.Fatalf("csvparse.Parse() error = %v", err)
 	}

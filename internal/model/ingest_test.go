@@ -122,6 +122,14 @@ func TestWeatherIngestRequestValidate(t *testing.T) {
 			},
 		},
 		{
+			name: "blank stations omitted",
+			req: WeatherIngestRequest{
+				StartYear:  2024,
+				StartMonth: 1,
+				Stations:   []string{"  ", ""},
+			},
+		},
+		{
 			name: "station too short",
 			req: WeatherIngestRequest{
 				StartYear:  2024,

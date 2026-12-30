@@ -33,6 +33,13 @@ func TestDownloadFile(t *testing.T) {
 	}
 }
 
+func TestDownloadFileInvalidURL(t *testing.T) {
+	_, _, err := DownloadFile(context.Background(), http.DefaultClient, "://bad")
+	if err == nil {
+		t.Fatal("expected error for invalid URL")
+	}
+}
+
 func TestDownloadFileUnexpectedStatus(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)

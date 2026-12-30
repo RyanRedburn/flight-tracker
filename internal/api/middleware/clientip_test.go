@@ -54,6 +54,25 @@ func TestClientIPTrustedProxyRealIPFallback(t *testing.T) {
 	}
 }
 
+func TestClientIPTrustedProxyHostPortAndInvalid(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = testProxyRemoteAddr
+	req.Header.Set("X-Forwarded-For", "198.51.100.4, 203.0.113.9:443")
+
+	got := clientIP(req, true)
+	if got != "203.0.113.9" {
+		t.Fatalf("clientIP(host:port) = %q, want 203.0.113.9", got)
+	}
+
+	req.Header.Set("X-Forwarded-For", "not-an-ip")
+	req.Header.Del("X-Real-IP")
+
+	got = clientIP(req, true)
+	if got != testProxyHost {
+		t.Fatalf("clientIP(invalid forwarded) = %q, want %s", got, testProxyHost)
+	}
+}
+
 func TestClientIPUnknown(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.RemoteAddr = ""

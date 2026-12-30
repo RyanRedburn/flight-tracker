@@ -85,7 +85,7 @@ func (s *Service) ImportMonth(ctx context.Context, year, month int, stations []s
 	}
 	defer file.Close()
 
-	columns, rows, err := csvparse.Parse(file, ObservationColumns, csvHeaderToColumn)
+	columns, rows, err := csvparse.Parse(file, ObservationColumns, strings.TrimSpace)
 	if err != nil {
 		return ImportResult{}, fmt.Errorf("parse csv: %w", err)
 	}

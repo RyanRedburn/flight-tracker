@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"database/sql"
 	"strconv"
 	"strings"
 	"testing"
@@ -235,5 +236,38 @@ func TestUnmarshalAirportCountsEmpty(t *testing.T) {
 
 	if len(got) != 1 || got[0] != (model.AirportCount{Airport: testAirportMDW, Count: 2}) {
 		t.Errorf("got = %#v", got)
+	}
+
+	if _, err := unmarshalAirportCounts([]byte(`{`)); err == nil {
+		t.Fatal("unmarshalAirportCounts() error = nil, want invalid JSON")
+	}
+
+	got, err = unmarshalAirportCounts([]byte(`null`))
+	if err != nil {
+		t.Fatalf("unmarshalAirportCounts(null) error = %v", err)
+	}
+
+	if got == nil || len(got) != 0 {
+		t.Errorf("null JSON = %#v, want empty slice", got)
+	}
+}
+
+func TestNullFloatAndIntPtr(t *testing.T) {
+	if got := nullFloatPtr(sql.NullFloat64{}); got != nil {
+		t.Errorf("nullFloatPtr(invalid) = %v, want nil", got)
+	}
+
+	got := nullFloatPtr(sql.NullFloat64{Float64: 12.5, Valid: true})
+	if got == nil || *got != 12.5 {
+		t.Errorf("nullFloatPtr(12.5) = %v", got)
+	}
+
+	if got := nullIntPtr(sql.NullInt64{}); got != nil {
+		t.Errorf("nullIntPtr(invalid) = %v, want nil", got)
+	}
+
+	n := nullIntPtr(sql.NullInt64{Int64: 7, Valid: true})
+	if n == nil || *n != 7 {
+		t.Errorf("nullIntPtr(7) = %v", n)
 	}
 }

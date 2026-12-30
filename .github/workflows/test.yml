@@ -17,4 +17,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: make test
+      - run: go test -coverprofile=coverage.out ./...
+      - name: Check test coverage
+        uses: vladopajic/go-test-coverage@v2.23.1
+        with:
+          config: ./.testcoverage.yml

@@ -84,7 +84,7 @@ func (p *Protector) Require(allowed []model.APIKeyRole, surface string) func(htt
 
 			identity, err := p.resolveIdentity(r)
 			if err != nil {
-				respond.WriteError(w, http.StatusInternalServerError, respond.ErrAuthUnavailable)
+				respond.WriteJSON(w, http.StatusInternalServerError, respond.ErrorResponse{Error: respond.ErrAuthUnavailable})
 				return
 			}
 
@@ -93,7 +93,7 @@ func (p *Protector) Require(allowed []model.APIKeyRole, surface string) func(htt
 					return
 				}
 
-				respond.WriteError(w, http.StatusUnauthorized, respond.ErrUnauthorized)
+				respond.WriteJSON(w, http.StatusUnauthorized, respond.ErrorResponse{Error: respond.ErrUnauthorized})
 
 				return
 			}
@@ -103,7 +103,7 @@ func (p *Protector) Require(allowed []model.APIKeyRole, surface string) func(htt
 			}
 
 			if !model.RolePermits(identity.Role, allowed) {
-				respond.WriteError(w, http.StatusForbidden, respond.ErrForbidden)
+				respond.WriteJSON(w, http.StatusForbidden, respond.ErrorResponse{Error: respond.ErrForbidden})
 				return
 			}
 
@@ -165,14 +165,14 @@ func (p *Protector) enforceRateLimit(w http.ResponseWriter, r *http.Request, ide
 	if !p.shield.allow(key, now) {
 		// Local flood shed only. Advertised X-RateLimit-* headers come from Postgres.
 		writeRetryAfter(w, shieldRetryAfter)
-		respond.WriteError(w, http.StatusTooManyRequests, respond.ErrRateLimitExceeded)
+		respond.WriteJSON(w, http.StatusTooManyRequests, respond.ErrorResponse{Error: respond.ErrRateLimitExceeded})
 
 		return false
 	}
 
 	result, err := p.store.ConsumeRateLimit(r.Context(), key, rpm)
 	if err != nil {
-		respond.WriteError(w, http.StatusInternalServerError, respond.ErrRateLimitUnavailable)
+		respond.WriteJSON(w, http.StatusInternalServerError, respond.ErrorResponse{Error: respond.ErrRateLimitUnavailable})
 		return false
 	}
 
@@ -265,7 +265,7 @@ func writeRateLimited(w http.ResponseWriter, result store.RateLimitResult) {
 	setRateLimitHeaders(w, result)
 	writeRetryAfter(w, result.RetryAfter)
 
-	respond.WriteError(w, http.StatusTooManyRequests, respond.ErrRateLimitExceeded)
+	respond.WriteJSON(w, http.StatusTooManyRequests, respond.ErrorResponse{Error: respond.ErrRateLimitExceeded})
 }
 
 func writeRetryAfter(w http.ResponseWriter, retryAfter time.Duration) {

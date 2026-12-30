@@ -29,6 +29,7 @@ Request and response contracts live in Swagger (see [Local development](#local-d
 | `make swagger` | Regenerate OpenAPI docs (`docs/external`, `docs/full`) via `go generate` |
 | `make test` | Run all tests |
 | `make test-cover-html` | Full suite with HTML coverage report (`coverage.html`) |
+| `make check-coverage` | Full suite with the CI coverage floor from `.testcoverage.yml` |
 | `make docker-build` | Build Docker images |
 | `make docker-run` | Start postgres and the app via Docker Compose (migrate sidecar is not part of default `up`) |
 | `make migrate-up` | Apply migrations via the migrate sidecar |

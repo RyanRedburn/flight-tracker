@@ -1,10 +1,13 @@
-.PHONY: lint test test-cover-html docker-build docker-run migrate-up migrate-down migrate-version db-shell clean-cover swagger
+.PHONY: lint test test-cover-html check-coverage docker-build docker-run migrate-up migrate-down migrate-version db-shell clean-cover swagger
 
 # Pin must match //go:generate in cmd/server/main.go and CI swagger workflow.
 SWAG_VERSION := v1.16.6
 
 # Pin must match .github/workflows/lint.yml. go run rebuilds with the module toolchain (needed for Go 1.26+).
 GOLANGCI_LINT_VERSION := v2.12.2
+
+# Pin must match .github/workflows/test.yml.
+GO_TEST_COVERAGE_VERSION := v2.23.1
 
 lint:
 	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run
@@ -44,6 +47,10 @@ test-cover-html:
 	go test -coverprofile=$(COVERAGE_OUT) ./...
 	go tool cover -html=$(COVERAGE_OUT) -o $(COVERAGE_HTML)
 	@echo "Coverage report: $(COVERAGE_HTML)"
+
+check-coverage:
+	go test -coverprofile=$(COVERAGE_OUT) ./...
+	go run github.com/vladopajic/go-test-coverage/v2@$(GO_TEST_COVERAGE_VERSION) --config=.testcoverage.yml
 
 clean-cover:
 ifeq ($(OS),Windows_NT)

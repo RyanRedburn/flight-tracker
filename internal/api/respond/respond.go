@@ -27,7 +27,3 @@ func WriteJSON(w http.ResponseWriter, status int, payload any) {
 		slog.Error("encode json response", "error", err, "status", status)
 	}
 }
-
-func WriteError(w http.ResponseWriter, status int, msg string) {
-	WriteJSON(w, status, ErrorResponse{Error: msg})
-}

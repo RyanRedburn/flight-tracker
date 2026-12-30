@@ -1,0 +1,11 @@
+profile: coverage.out
+
+threshold:
+  total: 75
+
+exclude:
+  paths:
+    - ^docs/external/
+    - ^docs/full/
+    - ^cmd/server/
+    - ^internal/store/storetest/
